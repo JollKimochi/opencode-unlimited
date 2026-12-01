@@ -35,7 +35,7 @@ function Test-IsAdmin {
 Write-Host ""
 Write-Host "  ==================================================="
 Write-Host "  Switchback (Windows v5.0)"
-Write-Host "  Created & Maintained by Avatar (ShadowySphinX)"
+Write-Host "  Created & Maintained by Avatar (Shadowy_Sphinx)"
 Write-Host "  ==================================================="
 Write-Host ""
 

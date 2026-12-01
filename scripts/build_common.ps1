@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-    Shared helpers for building and publishing Opencode Unlimited executables.
+    Shared helpers for building and publishing the Switchback executables.
 #>
 
 function New-OucVersionFile {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$ExeName,
-        [string]$Description = "Opencode Unlimited",
+        [string]$Description = "Switchback",
         [string]$ProductName = "Switchback",
         [string]$Company = "Avatar",
         [string]$Version = "5.0"

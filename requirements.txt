@@ -1,4 +1,4 @@
-# Opencode Unlimited v4.0 Dependencies
+# Switchback dependencies
 # Core GUI & WebView runtime
 pywebview>=6.0.0
 pythonnet>=3.0.0

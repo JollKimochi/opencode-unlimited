@@ -27,7 +27,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd)"
 echo ""
 echo "  ==================================================="
 echo "  Switchback (Linux v5.0)"
-echo "  Created & Maintained by Avatar (ShadowySphinX)"
+echo "  Created & Maintained by Avatar (Shadowy_Sphinx)"
 echo "  ==================================================="
 echo ""
 

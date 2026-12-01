@@ -249,7 +249,7 @@ currently running produces a readable error instead of `WinError 5`.
 
 ## Credit
 
-Built and maintained by [Avatar (ShadowySphinX)](https://gitlab.com/Shadowy_Sphinx).
+Built and maintained by [Avatar (Shadowy_Sphinx)](https://gitlab.com/Shadowy_Sphinx).
 Repository: [Shadowy_Sphinx/opencode-unlimited](https://gitlab.com/Shadowy_Sphinx/opencode-unlimited).
 
-MIT, copyright 2026 Avatar (ShadowySphinX).
+MIT, copyright 2026 Avatar (Shadowy_Sphinx).

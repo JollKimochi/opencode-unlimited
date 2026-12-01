@@ -26,7 +26,7 @@ IP6T="$(command -v ip6tables 2>/dev/null || true)"
 
 echo ""
 echo "  ============================="
-echo "  Opencode Unlimited - doctor"
+echo "  Switchback - doctor"
 echo "  ============================="
 echo ""
 

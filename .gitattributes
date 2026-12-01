@@ -1,6 +1,12 @@
+# Normalize text in the repository, check out native line endings for the
+# scripts whose interpreter cares.
 * text=auto
+
 *.sh   text eol=lf
+*.py   text eol=lf
 *.ps1  text eol=crlf
 *.bat  text eol=crlf
+
 *.png  binary
+*.ico  binary
 *.exe  binary
