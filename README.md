@@ -247,6 +247,9 @@ python -m unittest discover -s tests -p "test_*.py"
 The build publishes through a retrying file swap, so an executable that is
 currently running produces a readable error instead of `WinError 5`.
 
+The module layout, the request path, the rotation pipeline and the state files
+are described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ## Credit
 
 Built and maintained by [Avatar (Shadowy_Sphinx)](https://gitlab.com/Shadowy_Sphinx).
