@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-4.0-22c55e?style=flat-square)](#)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
-[![Pipeline](https://gitlab.com/Shadowy_Sphinx/opencode-unlimited/badges/main/pipeline.svg)](https://gitlab.com/Shadowy_Sphinx/opencode-unlimited/-/pipelines)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078d4?style=flat-square)](#prerequisites--downloads-what-you-need)
 
 Automatic rate-limit rotator, multi-egress proxy router, and autonomous session
 auto-resume for **OpenCode Desktop** and **OpenCode CLI**.
@@ -467,6 +467,11 @@ powershell -ExecutionPolicy Bypass -File .\build_multi_exe.ps1
 ```
 
 The build disables UPX, embeds file version metadata, and publishes the result with a retrying file swap so an open executable produces a clear error instead of a Windows `WinError 5`. To sign the result, set `OUC_SIGN_PFX` and `OUC_SIGN_PASSWORD` (or `OUC_SIGN_THUMBPRINT`) before building; `signtool.exe` must be on `PATH`.
+
+To run the suite (Windows; it exercises scheduled tasks, the registry and the WARP client):
+```powershell
+python -m unittest discover -s tests -p "test_*.py"
+```
 
 ---
 

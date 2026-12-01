@@ -1,7 +1,12 @@
-﻿# Syntax gate only. The unit suite drives Windows-only pieces (scheduled tasks,
-# winreg, the WARP client), so it runs locally on Windows rather than on the
-# shared Linux runners.
+﻿# Syntax gate. Nothing runs on a push: the unit suite drives Windows-only
+# pieces (scheduled tasks, winreg, the WARP client) and shared runners are not
+# available to this account yet. Start it from the GitLab UI when that changes.
 stages: [check]
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 syntax:
   stage: check
@@ -9,6 +14,3 @@ syntax:
   script:
     - python -m compileall -q src relay
     - bash -n install.sh
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
