@@ -27,4 +27,3 @@ dashboard badge.
 
 - `--worker watchdog` in the frozen build so the packaged app can run the
   recovery agent without the Python sources.
-- GitLab syntax pipeline.
