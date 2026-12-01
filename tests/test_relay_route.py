@@ -1,4 +1,4 @@
-﻿"""The relay is the route: model calls leave over the selected egress."""
+"""The relay is the route: model calls leave over the selected egress."""
 
 from __future__ import annotations
 

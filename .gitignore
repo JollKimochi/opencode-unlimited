@@ -23,4 +23,5 @@ Desktop.ini
 *.swp
 
 # Deprecated single-purpose binary
-OpencodeUnlimited-Avatar.exe
+OpencodeUnlimited-*.exe
+Switchback-Avatar.exe

@@ -1,4 +1,4 @@
-"""Tor portable manager and SOCKS5 client for OpenCode Unlimited."""
+"""Portable Tor manager and SOCKS5 client for Switchback."""
 
 from __future__ import annotations
 

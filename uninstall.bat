@@ -1,5 +1,5 @@
 @echo off
-:: Opencode Unlimited v4.0 Windows Uninstaller
+:: Switchback v5.0 Windows uninstaller
 setlocal
 set "SCRIPT_DIR=%~dp0"
 set "NOPAUSE=0"

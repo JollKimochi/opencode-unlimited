@@ -1,4 +1,4 @@
-﻿"""Windows WARP keeper: keeps the selected WARP mode connected and repairs dropped tunnels."""
+"""Windows WARP keeper: keeps the selected WARP mode connected and repairs dropped tunnels."""
 
 from __future__ import annotations
 

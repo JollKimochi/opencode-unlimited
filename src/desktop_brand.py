@@ -47,7 +47,7 @@ HEADER_COPY = STATE_DIR / "header.bin"
 INTENT_FILE = STATE_DIR / "wanted.flag"
 BRAND_LOG_FILE = STATE_DIR / "brand.log"
 
-BRAND_NAME = "Opencode Unlimited"
+BRAND_NAME = "Switchback"
 
 # Electron writes a fixed marker into its executable and follows it with the
 # version, the fuse count and one byte per fuse. Index 4 hashes the archive at

@@ -1,4 +1,4 @@
-﻿"""The desktop copy patch: what it rewrites, and what it refuses to touch.
+"""The desktop copy patch: what it rewrites, and what it refuses to touch.
 
 Every test builds a small archive with the same layout the real one uses, so the
 offset arithmetic, the read-back check and the byte-exact restore are exercised
@@ -126,7 +126,7 @@ class DesktopBrandTests(unittest.TestCase):
         self.assertIn("Free allowance used up", bundle)
         self.assertIn("refills on a schedule of its own", bundle)
         self.assertIn("`Pricing`", bundle)
-        self.assertIn("Opencode Unlimited", bundle)
+        self.assertIn("Switchback", bundle)
         self.assertNotIn("Subscribe to OpenCode Go", bundle)
         self.assertEqual(self.read_entry(("package.json",)), PACKAGE)
         self.assertEqual(self.read_entry(("out", "renderer", "assets", "route-TEST.js")), OTHER_JS.encode())
@@ -135,7 +135,7 @@ class DesktopBrandTests(unittest.TestCase):
         desktop_brand.apply_copy()
 
         html = self.read_entry(("out", "renderer", "index.html")).decode()
-        self.assertIn(">Opencode Unlimited</title>", html)
+        self.assertIn(">Switchback</title>", html)
 
     def test_apply_reports_the_archive_as_patched(self) -> None:
         desktop_brand.apply_copy()

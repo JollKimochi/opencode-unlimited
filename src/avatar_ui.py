@@ -1,4 +1,4 @@
-"""Opencode Unlimited - Control Center GUI (Made by Avatar)."""
+"""Switchback - control center GUI (made by Avatar)."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ from ouc_common import (
 )
 from ouc_firewall import install_killswitch, is_killswitch_installed, remove_killswitch
 
-WINDOW_TITLE = "Opencode Unlimited v4.0 - Made by Avatar"
+WINDOW_TITLE = "Switchback v5.0 - Made by Avatar"
 DETACHED_PROCESS = 0x00000008
 _WORKER_FILES = (
     "ouc_common.py",
@@ -211,7 +211,7 @@ def _probe_http(url: str, proxy: str | None, timeout: float = PROBE_TIMEOUT) -> 
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "opencode-unlimited-probe/4.0",
+            "User-Agent": "switchback-probe/5.0",
             "Cache-Control": "no-cache",
             "Accept": "*/*",
         },
@@ -921,7 +921,7 @@ class AvatarControlApi:
         if installed and (desktop_installed or cli_installed) and not svc_wired and not path_wired:
             add(
                 "warn",
-                "OpenCode isn't using Opencode Unlimited",
+                "OpenCode isn't using Switchback",
                 "OpenCode is installed but it's connecting directly, so it will hit the free limit and nothing "
                 "will rotate. Press Connect, then reopen OpenCode.",
                 "connect_opencode",
@@ -2188,7 +2188,7 @@ class AvatarControlApi:
             subprocess.Popen([wt, "cmd.exe", "/k", str(shim)], close_fds=use_close_fds)
         else:
             subprocess.Popen(
-                ["cmd.exe", "/c", "start", "OpenCode Unlimited CLI", "cmd.exe", "/k", str(shim)],
+                ["cmd.exe", "/c", "start", "Switchback CLI", "cmd.exe", "/k", str(shim)],
                 shell=False,
                 close_fds=use_close_fds,
             )
@@ -2330,7 +2330,7 @@ def _prompt_webview2_install() -> None:
     MB_ICONEXCLAMATION = 0x00000030
     IDYES = 6
     msg = (
-        "Microsoft Edge WebView2 Runtime is required to run the Opencode Unlimited UI.\n\n"
+        "Microsoft Edge WebView2 Runtime is required to run the Switchback UI.\n\n"
         "It was not detected on this Windows installation (this commonly occurs on "
         "older Windows 10 versions or stripped/lite/gaming Windows editions).\n\n"
         "Would you like to open the official Microsoft WebView2 installer download page now?"
@@ -2338,7 +2338,7 @@ def _prompt_webview2_install() -> None:
     ans = ctypes.windll.user32.MessageBoxW(
         None,
         msg,
-        "Opencode Unlimited - WebView2 Required",
+        "Switchback - WebView2 required",
         MB_YESNO | MB_ICONEXCLAMATION,
     )
     if ans == IDYES:
@@ -2381,9 +2381,9 @@ def _log_startup_error(exc: Exception) -> None:
     MB_ICONERROR = 0x00000010
     ctypes.windll.user32.MessageBoxW(
         None,
-        f"Failed to initialize Opencode Unlimited UI:\n\n{exc}\n\n"
+        f"Failed to start the Switchback UI:\n\n{exc}\n\n"
         f"Details have been written to:\n{DEST_DIR}\\logs\\avatar_ui_error.log",
-        "Opencode Unlimited - Startup Error",
+        "Switchback - Startup error",
         MB_OK | MB_ICONERROR,
     )
 

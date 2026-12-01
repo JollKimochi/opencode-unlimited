@@ -1,5 +1,5 @@
-﻿#!/bin/bash
-# Opencode Unlimited Usage - installer
+#!/bin/bash
+# Switchback - installer
 #
 # Installs OpenCode + Cloudflare WARP (via apt, dnf, pacman, nix, or zypper)
 # in isolated proxy mode, then sets up the keeper, guard, lane shim,
@@ -26,7 +26,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd)"
 
 echo ""
 echo "  ==================================================="
-echo "  Opencode Unlimited Usage (Linux v4.0)"
+echo "  Switchback (Linux v5.0)"
 echo "  Created & Maintained by Avatar (ShadowySphinX)"
 echo "  ==================================================="
 echo ""
@@ -248,7 +248,7 @@ done
 # ---------------------------------------------------------------- keeper (root service)
 cat > /tmp/ouc-keeper-unit <<EOF
 [Unit]
-Description=Opencode Unlimited - warp keeper (tunnel enforce + kill-switch)
+Description=Switchback - warp keeper (tunnel enforce + kill-switch)
 After=network-online.target
 Wants=network-online.target
 
@@ -282,7 +282,7 @@ fi
 mkdir -p "$HOME/.config/systemd/user"
 cat > "$UNIT_GUARD" <<EOF
 [Unit]
-Description=Opencode Unlimited - zen guard (wall watcher, auto /64 rotation)
+Description=Switchback - zen guard (wall watcher, auto /64 rotation)
 After=network-online.target
 
 [Service]

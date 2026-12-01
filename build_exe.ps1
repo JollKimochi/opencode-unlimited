@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    Builds OpencodeUnlimited-Avatar.exe v4.0 (standalone Windows GUI executable).
+    Builds Switchback-Avatar.exe v5.0 (standalone Windows GUI executable).
 #>
 [CmdletBinding()]
 param()
@@ -53,8 +53,8 @@ if (-not (Test-Path $IconPath)) {
 }
 
 $VersionFile = Join-Path $SpecWork "version_avatar.txt"
-New-OucVersionFile -Path $VersionFile -ExeName "OpencodeUnlimited-Avatar.exe" `
-    -Description "Opencode Unlimited Control Center"
+New-OucVersionFile -Path $VersionFile -ExeName "Switchback-Avatar.exe" `
+    -Description "Switchback control center"
 
 $ArgsList = @(
     "--noconfirm",
@@ -62,7 +62,7 @@ $ArgsList = @(
     "--onefile",
     "--windowed",
     "--noupx",
-    "--name", "OpencodeUnlimited-Avatar",
+    "--name", "Switchback-Avatar",
     "--icon", $IconPath,
     "--version-file", $VersionFile,
     "--distpath", $StageDir,
@@ -124,26 +124,26 @@ foreach ($ex in $Excludes) {
 }
 $ArgsList += (Join-Path $SrcDir "avatar_ui.py")
 
-Write-Host "Building OpencodeUnlimited-Avatar.exe..."
+Write-Host "Building Switchback-Avatar.exe..."
 & $PyInstaller @ArgsList
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller exited with code $LASTEXITCODE"
 }
 
-$BuiltExe = Join-Path $StageDir "OpencodeUnlimited-Avatar.exe"
+$BuiltExe = Join-Path $StageDir "Switchback-Avatar.exe"
 if (-not (Test-Path $BuiltExe)) {
     throw "Expected output executable missing: $BuiltExe"
 }
 
 Invoke-OucCodeSign -Path $BuiltExe | Out-Null
 
-$OutExe = Join-Path $Root "OpencodeUnlimited-Avatar.exe"
+$OutExe = Join-Path $Root "Switchback-Avatar.exe"
 Publish-OucExe -BuiltExe $BuiltExe -TargetExe $OutExe
 
 # Replace the installed copy atomically when the app is closed.
 $DestDir = Join-Path $env:LOCALAPPDATA "opencode-unlimited"
 if (Test-Path $DestDir) {
-    Publish-OucExe -BuiltExe $OutExe -TargetExe (Join-Path $DestDir "OpencodeUnlimited-Avatar.exe")
+    Publish-OucExe -BuiltExe $OutExe -TargetExe (Join-Path $DestDir "Switchback-Avatar.exe")
 }
 
 Remove-Item $SpecWork -Recurse -Force -ErrorAction SilentlyContinue

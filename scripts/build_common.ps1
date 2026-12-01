@@ -8,9 +8,9 @@ function New-OucVersionFile {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$ExeName,
         [string]$Description = "Opencode Unlimited",
-        [string]$ProductName = "Opencode Unlimited",
+        [string]$ProductName = "Switchback",
         [string]$Company = "Avatar",
-        [string]$Version = "4.0"
+        [string]$Version = "5.0"
     )
 
     $parts = @($Version.Split(".") | ForEach-Object { [int]$_ })

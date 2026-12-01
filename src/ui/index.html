@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Opencode Unlimited v4.0 - Made by Avatar</title>
+<title>Switchback v5.0 - Made by Avatar</title>
 <style>
   /* ============================================================
      Tokens
@@ -1029,8 +1029,8 @@
 
   <header class="topbar">
     <div class="brand"
-         data-tip-title="Opencode Unlimited"
-         data-tip-body="Windows controller for Cloudflare WARP IPv6 identity rotation, edge pinning, and quota-wall auto-healing across OpenCode Desktop and the CLI.">
+         data-tip-title="Switchback"
+         data-tip-body="Egress controller for OpenCode's free tier: rotates the address the allowance is counted against over WARP, a clean endpoint, Tor, a proxy pool, or a relay you host, then picks the chat back up.">
       <div class="mark">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M5 11 11 5" stroke="#5c6470" stroke-width="1.7" stroke-linecap="round"/>
@@ -1039,8 +1039,8 @@
         </svg>
       </div>
       <div class="brand-text">
-        <div class="brand-title">Opencode Unlimited <span class="ver">4.0</span></div>
-        <div class="brand-sub">Cloudflare egress control</div>
+        <div class="brand-title">Switchback <span class="ver">5.0</span></div>
+        <div class="brand-sub">Egress control</div>
       </div>
     </div>
 
@@ -2135,7 +2135,7 @@
   $("btnInstallRepair").onclick = () => runAction("btnInstallRepair", () => window.pywebview.api.install_or_repair(), "Repairing...");
   $("btnUninstall").onclick = () => {
     confirmDialog(
-      "Uninstall Opencode Unlimited?",
+      "Uninstall Switchback?",
       "This removes background tasks, proxy overrides from service.json, shims, PATH entry, and %LOCALAPPDATA%\\opencode-unlimited. Your OpenCode projects, sessions, and Cloudflare WARP app remain untouched.",
       () => runAction("btnUninstall", () => window.pywebview.api.uninstall_all(), "Removing...")
     );

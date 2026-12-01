@@ -71,7 +71,7 @@ def main() -> int:
 
     print("")
     print("  =============================")
-    print("  Opencode Unlimited - doctor")
+    print("  Switchback - doctor")
     print("  =============================")
     print("")
 

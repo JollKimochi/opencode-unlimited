@@ -1,5 +1,5 @@
 @echo off
-:: Opencode Unlimited v4.0 Windows Installer
+:: Switchback v5.0 Windows installer
 setlocal
 set "SCRIPT_DIR=%~dp0"
 set "NOPAUSE=0"

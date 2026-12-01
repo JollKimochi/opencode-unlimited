@@ -179,7 +179,7 @@ at its daily limit and never recover the capacity.
 The order is:
 
 1. burn the old `/64` for the rest of the UTC day,
-2. `POST /api/pool/rotate {"name": "warp-N", "index": N}` — delete that account,
+2. `POST /api/pool/rotate {"name": "warp-N", "index": N}` - delete that account,
    register a replacement,
 3. drop the cached exit for the instance, drop the lease, lease again.
 
@@ -200,7 +200,7 @@ Assignment recycles spent exits on its own. Round-robin pools wrap, so a pool
 with nothing fresh left offers the same burnt `/64` again and again. When the
 relay fails to claim a block that nobody owns and that is burnt until midnight,
 it re-registers that instance rather than handing the dead exit to the next
-client — the same `rotate` call, no operator action. A block that belongs to
+client - the same `rotate` call, no operator action. A block that belongs to
 another client is only released; replacing that account would cut off whoever is
 using it.
 
@@ -215,18 +215,18 @@ WarpGate already health-checks every instance, counts Cloudflare 403s per exit a
 lets an operator pin an instance to its address. The relay reads those facts from
 `GET /api/containers` instead of guessing them:
 
-- **pinned** (`dedicated`) — never re-registered. Replacing that account would
+- **pinned** (`dedicated`) - never re-registered. Replacing that account would
   break the one promise a pin makes, so the lease is handed back and another exit
   is tried. This is checked against a fresh read before any rotation, because a
   pin added in the last half minute must still stop it; assignment may use the
   30-second cached view.
-- **unhealthy** — passed over without being reported. The gate's own
+- **unhealthy** - passed over without being reported. The gate's own
   `auto_rebuild_on_unhealthy` loop repairs it; reporting it as a dead tunnel
   would only restart something already being restarted.
 - **`cf_403_rate` at or above `CF_403_THRESHOLD` with at least
-  `CF_403_MIN_CHECKS` reports** — passed over. A single blocked check is a
+  `CF_403_MIN_CHECKS` reports** - passed over. A single blocked check is a
   sample, not a verdict, so thin evidence is ignored.
-- **`unknown` health** — accepted. An instance rebuilt seconds ago has no probe
+- **`unknown` health** - accepted. An instance rebuilt seconds ago has no probe
   yet, and excluding it would shrink the pool exactly when it is needed.
 
 A missing `/api/containers` (older build, transport error) yields an empty view
@@ -325,8 +325,8 @@ relay exists to replace. The local WARP tunnel is left alone.
 ```
 prefix lane:  blocks = 2 ** (64 - prefix_len)      # /48 -> 65,536
 warpgate:     blocks = healthy registrations       # 500 instances -> 500
-requests/day ≈ blocks * 200                        # /48 -> ~13.1M
-users/day    ≈ total_blocks * 200 / requests_per_user_per_day
+requests/day ~ blocks * 200                        # /48 -> ~13.1M
+users/day    ~ total_blocks * 200 / requests_per_user_per_day
 ```
 
 A busy coding day is roughly 200 to 500 upstream requests per user (a turn is

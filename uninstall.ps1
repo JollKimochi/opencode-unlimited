@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Opencode Unlimited Usage v4.0 - clean Windows uninstaller.
+    Switchback v5.0 - clean Windows uninstaller.
 #>
 [CmdletBinding()]
 param()
@@ -19,7 +19,7 @@ function Ok([string]$Msg) { Write-Host "  [OK] $Msg" -ForegroundColor Green }
 function Warn([string]$Msg) { Write-Host "  [!]  $Msg" -ForegroundColor Yellow }
 
 Write-Host ""
-Write-Host "  removing Opencode Unlimited (Windows)..."
+Write-Host "  removing Switchback (Windows)..."
 Write-Host ""
 
 # 1. Stop and remove Scheduled Tasks & HKCU Run entries

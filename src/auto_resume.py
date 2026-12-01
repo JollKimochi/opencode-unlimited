@@ -1,4 +1,4 @@
-"""Auto-Resume module for OpenCode Unlimited.
+"""Auto-resume for Switchback.
 
 Automatically detects when a rate limit is bypassed, clears client-side database
 lockouts (free-limit / go-upsell), reloads the OpenCode interface, and sends
@@ -156,7 +156,7 @@ def send_continue_keystroke(reload_first: bool = True) -> bool:
                     pname = psutil.Process(pid.value).name().lower()
                 except Exception:
                     pass
-                if "unlimited" in pname:
+                if "unlimited" in pname or "switchback" in pname:
                     return True
                 if pname in ("opencode.exe", "opencode-cli.exe"):
                     target_hwnds.append((hwnd, buf.value, pname))

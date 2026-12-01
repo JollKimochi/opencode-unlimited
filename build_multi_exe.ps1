@@ -1,8 +1,8 @@
-﻿<#
+<#
 .SYNOPSIS
-    Builds OpencodeUnlimited-Multi.exe v4.0 (standalone multi-egress Windows GUI executable).
+    Builds Switchback.exe v5.0 (standalone multi-egress Windows GUI executable).
     Supports Cloudflare WARP /64, Tor Network (SOCKS5), Custom Proxies, and Clean Endpoints.
-    Keeps OpencodeUnlimited-Avatar.exe unchanged.
+    Keeps Switchback-Avatar.exe unchanged.
 #>
 [CmdletBinding()]
 param()
@@ -55,8 +55,8 @@ if (-not (Test-Path $IconPath)) {
 }
 
 $VersionFile = Join-Path $SpecWork "version_multi.txt"
-New-OucVersionFile -Path $VersionFile -ExeName "OpencodeUnlimited-Multi.exe" `
-    -Description "Opencode Unlimited Multi-Egress Control Center"
+New-OucVersionFile -Path $VersionFile -ExeName "Switchback.exe" `
+    -Description "Switchback multi-egress control center"
 
 $ArgsList = @(
     "--noconfirm",
@@ -64,7 +64,7 @@ $ArgsList = @(
     "--onefile",
     "--windowed",
     "--noupx",
-    "--name", "OpencodeUnlimited-Multi",
+    "--name", "Switchback",
     "--icon", $IconPath,
     "--version-file", $VersionFile,
     "--distpath", $StageDir,
@@ -126,20 +126,20 @@ foreach ($ex in $Excludes) {
 }
 $ArgsList += (Join-Path $SrcDir "avatar_ui.py")
 
-Write-Host "Building OpencodeUnlimited-Multi.exe..." -ForegroundColor Cyan
+Write-Host "Building Switchback.exe..." -ForegroundColor Cyan
 & $PyInstaller @ArgsList
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller exited with code $LASTEXITCODE"
 }
 
-$BuiltExe = Join-Path $StageDir "OpencodeUnlimited-Multi.exe"
+$BuiltExe = Join-Path $StageDir "Switchback.exe"
 if (-not (Test-Path $BuiltExe)) {
     throw "Expected output executable missing: $BuiltExe"
 }
 
 Invoke-OucCodeSign -Path $BuiltExe | Out-Null
 
-$OutExe = Join-Path $Root "OpencodeUnlimited-Multi.exe"
+$OutExe = Join-Path $Root "Switchback.exe"
 Publish-OucExe -BuiltExe $BuiltExe -TargetExe $OutExe
 
 Remove-Item $SpecWork -Recurse -Force -ErrorAction SilentlyContinue

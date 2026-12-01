@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Opencode Unlimited Usage - native Windows installer.
+    Switchback - native Windows installer.
 #>
 [CmdletBinding()]
 param(
@@ -34,7 +34,7 @@ function Test-IsAdmin {
 
 Write-Host ""
 Write-Host "  ==================================================="
-Write-Host "  Opencode Unlimited (Windows v4.0)"
+Write-Host "  Switchback (Windows v5.0)"
 Write-Host "  Created & Maintained by Avatar (ShadowySphinX)"
 Write-Host "  ==================================================="
 Write-Host ""
@@ -306,9 +306,9 @@ function Register-BgTask([string]$TaskName, [string]$ScriptFile, [string]$Desc) 
     }
 }
 
-$tk1 = Register-BgTask -TaskName $TaskKeeper -ScriptFile "warp_keeper.py" -Desc "Opencode Unlimited - WARP keeper"
-$tk2 = Register-BgTask -TaskName $TaskGuard  -ScriptFile "zen_guard.py"  -Desc "Opencode Unlimited - quota wall auto-rotator"
-$tk3 = Register-BgTask -TaskName $TaskWatchdog -ScriptFile "ouc_watchdog.py" -Desc "Opencode Unlimited - restarts a dead keeper or guard"
+$tk1 = Register-BgTask -TaskName $TaskKeeper -ScriptFile "warp_keeper.py" -Desc "Switchback - WARP keeper"
+$tk2 = Register-BgTask -TaskName $TaskGuard  -ScriptFile "zen_guard.py"  -Desc "Switchback - quota wall auto-rotator"
+$tk3 = Register-BgTask -TaskName $TaskWatchdog -ScriptFile "ouc_watchdog.py" -Desc "Switchback - restarts a dead keeper or guard"
 if ($tk1 -and $tk2) {
     Ok "scheduled background tasks registered & started ($TaskKeeper, $TaskGuard)"
     # An earlier install may have written HKCU Run values when task
