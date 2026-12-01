@@ -37,7 +37,7 @@ from ouc_common import (
 import account_pool
 
 POLL_SECONDS = 10
-COOLDOWN_SECONDS = 75
+COOLDOWN_SECONDS = 25
 MAX_HOP_TRIES = 4
 BLACKLIST_MAX = 200
 MAX_READ_BYTES = 4_000_000
@@ -50,9 +50,12 @@ REWALL_SECONDS = 180
 FALLBACK_WINDOW = 5
 FAILED_HOPS_MAX = 2
 BACKOFF_SECONDS = 2 * 60
+# A route whose allowance ignores the address needs a longer rest than a single
+# unlucky /64, but not a wait until 00:00 UTC: a new tunnel often earns again.
+FREE_WALL_BREATHER = 20 * 60
 # A hop that could not be confirmed is not worth retrying every cooldown:
 # each attempt reconnects WARP and cuts live streams.
-ROTATION_RETRY_SECONDS = 10 * 60
+ROTATION_RETRY_SECONDS = 90
 # Confirmed new IPv6 addresses that still hit the free wall mean the allowance
 # is not following the IP. Stop rotating until it resets at 00:00 UTC.
 FREE_WALL_HOPS_MAX = 2
@@ -82,8 +85,8 @@ OPENCODE_DB_FILE = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 # socket. A rotation therefore waits for a quiet window: no OpenCode log writes
 # for this long means no request is mid-stream. The wait is capped so a busy
 # session cannot block rotation forever.
-QUIET_SECONDS = 45
-QUIET_MAX_WAIT = 180
+QUIET_SECONDS = 12
+QUIET_MAX_WAIT = 40
 # The local proxy publishes its live tunnel count, but only when a tunnel
 # opens or closes: an address held open for minutes keeps its original stamp.
 # The snapshot therefore stays trusted for longer than the rotation wait it
@@ -444,14 +447,15 @@ def _rotation_wait(state: dict) -> int:
     return COOLDOWN_SECONDS
 
 
-def _rotation_blocked(state: dict, now: int, live: bool) -> str:
+def _rotation_blocked(state: dict, now: int, live: bool, urgent: bool = False) -> str:
     """Reason to hold a rotation back, or '' when the swap is safe."""
     if _pause_left(state, now) > 0:
         return "paused"
-    if live and _egress_mode() in ("warp", "clean"):
-        # Reconnecting WARP resets every live socket. A new Tor circuit or a
-        # different proxy node leaves the streams already open alone, so those
-        # lanes swap straight away.
+    if live and not urgent and _egress_mode() in ("warp", "clean"):
+        # A wall that arrived on the current address has already cut the
+        # stream it interrupted, so waiting for a quiet window there only keeps
+        # the session dead for another minute. A launch or a doctor check is
+        # not urgent: that wait is what keeps a healthy stream alive.
         started = int(state.get("defer_since", 0) or 0)
         if not started:
             state["defer_since"] = now
@@ -604,17 +608,18 @@ def _note_wall(state: dict, now: int) -> bool:
         if _leave_warp_for_tor(state):
             _save_state(state)
             return True
-        until = _next_utc_midnight(now)
-        state["free_wall_until"] = until
-        state["backoff_until"] = until
+        # Tor is not reachable either. Parking until 00:00 UTC would leave the
+        # lane dead for hours for a limit that a new /64 usually clears, so take
+        # a short breather and let the next address try.
+        state["free_wall_hops"] = 0
+        state["backoff_until"] = now + FREE_WALL_BREATHER
         state["backoff_logged"] = now
         state["hop_counted"] = last_hop
-        reset_at = datetime.fromtimestamp(until, timezone.utc).strftime("%H:%M UTC")
         append_log(
             GUARD_LOG_FILE,
-            f"free limit is not following the IP: {FREE_WALL_HOPS_MAX} confirmed new IPv6 "
-            f"addresses hit it again. Pausing rotation until {reset_at}. Another provider, "
-            f"OpenCode Go, or pressing Try now is the way forward.",
+            f"free limit is not following the IP and Tor is not reachable: "
+            f"{FREE_WALL_HOPS_MAX} confirmed new IPv6 addresses hit it again. "
+            f"Holding rotation for {FREE_WALL_BREATHER // 60} min, then trying a new address.",
         )
         _save_state(state)
         return True
@@ -909,7 +914,7 @@ def _rotate(state: dict, warp_bin: str | None) -> bool:
     _save_state(state)
 
     new_v6 = ""
-    with keeper_pause_ctx("zen-guard", seconds=600):
+    with keeper_pause_ctx("zen-guard", seconds=45):
         avoid = {str(x) for x in state.get("blacklist", []) if x}
         for attempt in range(1, MAX_HOP_TRIES + 1):
             report = hop_report(
@@ -1063,7 +1068,9 @@ def main() -> int:
             hold = _rotation_wait(state)
             age = now - last_hop
             if age >= hold:
-                blocked = _rotation_blocked(state, now, _work_is_live())
+                blocked = _rotation_blocked(
+                    state, now, _work_is_live(), urgent=wall
+                )
                 if blocked:
                     # Reconnecting WARP resets every live socket, so a rotation
                     # never lands on top of a streaming response.

@@ -44,6 +44,7 @@ from ouc_common import (
     LANE_DIR,
     OPENCODE_LOG_FILE,
     SCRIPTS_DIR,
+    RELAY_PORT,
     SERVICE_PROXY_PORT,
     TASK_GUARD,
     TASK_KEEPER,
@@ -104,6 +105,9 @@ _SERVICE_ENV_KEYS = (
     "NO_PROXY",
     "no_proxy",
 )
+# Written when the user stops the lane on purpose, so the app does not start it
+# again at the next launch. Cleared by any start.
+WORKERS_OFF_FILE = LANE_DIR / "workers_off.flag"
 # A real request through the local proxy is the only check that proves traffic
 # gets in and out; a listening port alone can hide a dead tunnel.
 PROBE_URL = "https://opencode.ai/"
@@ -188,6 +192,25 @@ def _port_open(port: int) -> bool:
         with socket.create_connection(("127.0.0.1", port), timeout=0.6):
             return True
     except OSError:
+        return False
+
+
+def _restore_client_provider() -> bool:
+    """Undo the relay's provider patch when nothing is listening to serve it.
+
+    An older build pointed the client at the loopback relay and had no way back,
+    so a switched-off lane left every model call dialling a closed port and the
+    only way to work again was deleting the config. This runs at start and at
+    exit: if the relay is up the patch stays, if it is down it is removed.
+    """
+    if _port_open(RELAY_PORT):
+        return False
+    try:
+        from zen_relay import unwire_client
+
+        unwire_client()
+        return True
+    except Exception:
         return False
 
 
@@ -624,9 +647,40 @@ class AvatarControlApi:
             else "Auto-repair is off.",
         }
 
+    def _ensure_lane_running(self) -> None:
+        """Start the lane when it is not running and the user has not stopped it.
+
+        The workers are what rotate the route: a dashboard that opens over a
+        machine with no keeper, no guard and no logon tasks looks connected and
+        never swaps anything. Stopping a worker on purpose writes the flag this
+        checks, so an explicit stop survives the next launch.
+
+        Only acts when both processes and both tasks are absent, which is the
+        state an uninstall or a failed registration leaves behind.
+        """
+        if WORKERS_OFF_FILE.is_file():
+            return
+        if is_mutex_held("OpencodeUnlimitedKeeper") or is_mutex_held(
+            "OpencodeUnlimitedGuard"
+        ):
+            return
+        if task_exists(TASK_KEEPER) or task_exists(TASK_GUARD):
+            return
+        try:
+            self.toggle_autostart(True)
+            self.toggle_worker("keeper", True)
+            self.toggle_worker("guard", True)
+            append_log(
+                KEEPER_LOG_FILE,
+                "lane was not running (no worker process, no logon task) - started keeper and guard",
+            )
+        except Exception:
+            pass
+
     def _auto_heal_warp_startup(self) -> None:
         def _check_and_heal() -> None:
             time.sleep(3.0)
+            self._ensure_lane_running()
             wb = find_warp_cli()
             if not wb:
                 return
@@ -1574,6 +1628,9 @@ class AvatarControlApi:
         worker_flag = name
 
         if not enable:
+            if name == "keeper":
+                WORKERS_OFF_FILE.parent.mkdir(parents=True, exist_ok=True)
+                WORKERS_OFF_FILE.write_text(str(int(time.time())), encoding="utf-8")
             # Disable the logon task first so its restart-on-failure policy
             # cannot bring the worker back after the kill below.
             if task_exists(task_name):
@@ -1612,6 +1669,8 @@ class AvatarControlApi:
             res = run_hidden(["schtasks", "/Run", "/TN", task_name], timeout=8.0)
             if res.returncode == 0:
                 time.sleep(1.0)
+                if name == "keeper":
+                    WORKERS_OFF_FILE.unlink(missing_ok=True)
                 return {"ok": True, "message": f"Started {name} via Scheduled Task."}
 
         pyw = _find_pythonw()
@@ -1622,6 +1681,8 @@ class AvatarControlApi:
                 close_fds=True,
             )
             time.sleep(1.0)
+            if name == "keeper":
+                WORKERS_OFF_FILE.unlink(missing_ok=True)
             return {"ok": True, "message": f"Started {name} background daemon."}
 
         if getattr(sys, "frozen", False):
@@ -1631,6 +1692,8 @@ class AvatarControlApi:
                 close_fds=True,
             )
             time.sleep(1.0)
+            if name == "keeper":
+                WORKERS_OFF_FILE.unlink(missing_ok=True)
             return {"ok": True, "message": f"Started bundled {name} daemon."}
 
         return {"ok": False, "message": f"Could not launch {name}."}
@@ -1672,7 +1735,6 @@ class AvatarControlApi:
                     cfg["env"].pop(k, None)
                 if not cfg["env"]:
                     cfg.pop("env", None)
-
             cfg_file.parent.mkdir(parents=True, exist_ok=True)
             cfg_file.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         except Exception as exc:
@@ -1714,6 +1776,9 @@ class AvatarControlApi:
                 )
             except Exception:
                 pass
+
+        if not enable:
+            _restore_client_provider()
 
         return {
             "ok": True,
@@ -2242,11 +2307,25 @@ class AvatarControlApi:
         return {"ok": True, "message": f"Opened {DEST_DIR}"}
 
     def copy_text(self, text: str) -> dict:
+        """Put text on the Windows clipboard without a console flicker.
+
+        clip.exe reads UTF-16LE when fed bytes, which keeps non-ASCII log lines
+        intact; text mode would encode them with the console code page.
+        """
+        if not text:
+            return {"ok": False, "message": "Nothing to copy yet."}
         try:
-            subprocess.run(["clip.exe"], input=text, text=True, creationflags=CREATE_NO_WINDOW, timeout=3.0)
-            return {"ok": True, "message": f"Copied: {text}"}
+            subprocess.run(
+                ["clip.exe"],
+                input=text.encode("utf-16-le"),
+                creationflags=CREATE_NO_WINDOW,
+                timeout=3.0,
+                check=True,
+            )
         except Exception as exc:
-            return {"ok": False, "message": str(exc)}
+            return {"ok": False, "message": f"Clipboard write failed: {exc}"}
+        lines = text.count("\n") + 1
+        return {"ok": True, "message": f"Copied {lines} line{'s' if lines != 1 else ''}."}
 
     def open_external_url(self, url: str) -> dict:
         try:
@@ -2403,6 +2482,11 @@ def main() -> int:
         _prompt_webview2_install()
         return 1
 
+    # A previous run may have left the client pointed at the relay after the
+    # lane was switched off. Clearing that before the window opens means the
+    # user never has to delete a config to get OpenCode working again.
+    _restore_client_provider()
+
     try:
         html_content = _load_ui_html()
     except Exception as exc:
@@ -2460,6 +2544,10 @@ def main() -> int:
     except Exception as exc:
         _log_startup_error(exc)
         return 1
+    finally:
+        # Leaving the lane hosting the relay? Keep the patch. Closing it with
+        # the workers stopped? Hand the provider back so the client still runs.
+        _restore_client_provider()
     return 0
 
 

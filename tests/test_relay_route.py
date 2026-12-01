@@ -244,11 +244,13 @@ class ClientWiringTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.file = Path(self.tmp.name) / "opencode.json"
-        self._saved = zen_relay.CLIENT_CONFIG_FILE
+        self.snapshot = Path(self.tmp.name) / "client_patch.json"
+        self._saved = zen_relay.CLIENT_CONFIG_FILE, zen_relay.CLIENT_SNAPSHOT_FILE
         zen_relay.CLIENT_CONFIG_FILE = self.file
+        zen_relay.CLIENT_SNAPSHOT_FILE = self.snapshot
 
     def tearDown(self) -> None:
-        zen_relay.CLIENT_CONFIG_FILE = self._saved
+        zen_relay.CLIENT_CONFIG_FILE, zen_relay.CLIENT_SNAPSHOT_FILE = self._saved
         self.tmp.cleanup()
 
     def read(self) -> dict:
@@ -307,6 +309,83 @@ class ClientWiringTests(unittest.TestCase):
 
         self.assertIn("not valid JSON", result)
         self.assertEqual(self.file.read_text(encoding="utf-8"), "{not json")
+
+    # -- the way back ---------------------------------------------------
+
+    def test_unwire_puts_the_original_provider_entry_back(self) -> None:
+        original = {
+            "model": "opencode/deepseek-v4.1-flash-free",
+            "provider": {"opencode": {"options": {"baseURL": "https://api.example"}}},
+        }
+        self.file.write_text(json.dumps(original), encoding="utf-8")
+
+        zen_relay.wire_client()
+        self.assertEqual(
+            self.read()["provider"]["opencode"]["options"]["baseURL"],
+            "http://127.0.0.1:41988/v1",
+        )
+        zen_relay.unwire_client()
+
+        self.assertEqual(self.read(), original)
+        self.assertFalse(self.snapshot.is_file())
+
+    def test_unwire_drops_the_provider_key_a_wire_created(self) -> None:
+        self.file.write_text(json.dumps({"model": "x"}), encoding="utf-8")
+
+        zen_relay.wire_client()
+        zen_relay.unwire_client()
+
+        self.assertEqual(self.read(), {"model": "x"})
+
+    def test_unwire_leaves_an_unwired_config_alone(self) -> None:
+        self.file.write_text(json.dumps({"model": "x"}), encoding="utf-8")
+        before = self.file.read_text(encoding="utf-8")
+
+        zen_relay.unwire_client()
+
+        self.assertEqual(self.file.read_text(encoding="utf-8"), before)
+
+    def test_unwire_without_a_snapshot_clears_a_stale_loopback_url(self) -> None:
+        # An older build wrote the address and kept no copy of what was there,
+        # which is exactly the case that used to force a manual config delete.
+        self.file.write_text(
+            json.dumps(
+                {
+                    "model": "x",
+                    "provider": {
+                        "opencode": {
+                            "options": {
+                                "baseURL": "http://127.0.0.1:41987/v1",
+                                "apiKey": "public",
+                            }
+                        },
+                        "caveman": {
+                            "options": {"baseURL": "http://127.0.0.1:8787/w/opencode/v1"}
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        zen_relay.unwire_client()
+
+        cfg = self.read()
+        self.assertEqual(cfg["model"], "x")
+        self.assertNotIn("opencode", cfg["provider"])
+        self.assertEqual(
+            cfg["provider"]["caveman"]["options"]["baseURL"],
+            "http://127.0.0.1:8787/w/opencode/v1",
+        )
+
+    def test_a_second_wire_does_not_overwrite_the_snapshot(self) -> None:
+        self.file.write_text(json.dumps({"provider": {"opencode": {}}}), encoding="utf-8")
+
+        zen_relay.wire_client()
+        zen_relay.wire_client()
+        zen_relay.unwire_client()
+
+        self.assertEqual(self.read(), {"provider": {"opencode": {}}})
 
 
 class GuardRelayWallTests(unittest.TestCase):

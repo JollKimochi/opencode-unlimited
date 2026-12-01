@@ -1446,8 +1446,8 @@
       <span id="inspBody" class="insp-body">Move the cursor over a button, card, switch or log tab to see how it behaves.</span>
     </div>
     <div class="statusbar-right">
-      <span class="credit" onclick="window.pywebview.api.open_external_url('https://github.com/ShadowySphinX')"
-            title="Visit Avatar on GitHub">Built by <strong>Avatar</strong></span>
+      <span class="credit" onclick="window.pywebview.api.open_external_url('https://gitlab.com/Shadowy_Sphinx')"
+            title="Avatar on GitLab">Built by <strong>Avatar</strong></span>
       <details class="menu">
         <summary>Maintenance</summary>
         <div class="menu-panel">
@@ -1528,11 +1528,21 @@
 
   let logPinned = true;
   let logTab = "";
+  // The text the pane currently shows. Copy reads this instead of the DOM so a
+  // selection that spans two frames still copies a whole stream.
+  let logText = "";
 
   $("logBox").addEventListener("scroll", () => {
     const box = $("logBox");
     logPinned = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   });
+
+  function selectionInLogs() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    const box = $("logBox");
+    return box.contains(sel.getRangeAt(0).commonAncestorContainer);
+  }
 
   function renderLogs() {
     if (!state) return;
@@ -1548,14 +1558,23 @@
 
     if (activeTab === "blacklist") {
       const bl = state.stats.blacklist || [];
-      box.textContent = bl.length
+      const text = bl.length
         ? bl.map((b, i) => `${String(i + 1).padStart(2, "0")}. ${b}::/64`).join("\n")
         : "No /64 blocks blacklisted yet.";
+      logText = text;
+      if (selectionInLogs()) return;
+      box.textContent = text;
       if (logPinned) box.scrollTop = box.scrollHeight;
       return;
     }
     const lines = (state.logs && state.logs[activeTab]) || [];
-    box.textContent = lines.length ? lines.join("\n") : `No ${activeTab} log entries yet.`;
+    const text = lines.length ? lines.join("\n") : `No ${activeTab} log entries yet.`;
+    logText = text;
+    // Rewriting the node drops whatever the user had highlighted. The log
+    // refreshes every second, so a selection would vanish before it could be
+    // copied; hold the old text until the highlight is released.
+    if (selectionInLogs() || box.textContent === text) return;
+    box.textContent = text;
     if (logPinned) box.scrollTop = box.scrollHeight;
   }
 
@@ -2129,7 +2148,30 @@
   });
 
   $("btnClearBlacklist").onclick = () => runAction("btnClearBlacklist", () => window.pywebview.api.clear_blacklist());
-  $("btnCopyLog").onclick = () => window.pywebview.api.copy_text($("logBox").textContent).then((r) => showToast(r.message));
+  $("btnCopyLog").onclick = async () => {
+    const sel = window.getSelection();
+    const picked = sel && !sel.isCollapsed ? sel.toString() : "";
+    const text = picked || logText;
+    if (!text) {
+      showToast("Nothing to copy yet.");
+      return;
+    }
+    try {
+      const r = await window.pywebview.api.copy_text(text);
+      if (r && r.ok) {
+        showToast(r.message);
+        return;
+      }
+    } catch (err) {
+      // Older builds have no copy_text bridge; fall through to the browser API.
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(picked ? "Copied the selection." : "Copied the log.");
+    } catch (err) {
+      showToast("This window blocks clipboard writes.");
+    }
+  };
   $("btnOpenFolder").onclick = () => window.pywebview.api.open_logs_folder();
   $("btnCopyDiag").onclick = () => state && window.pywebview.api.copy_text(JSON.stringify(state, null, 2)).then((r) => showToast("Copied full diagnostic JSON."));
   $("btnInstallRepair").onclick = () => runAction("btnInstallRepair", () => window.pywebview.api.install_or_repair(), "Repairing...");

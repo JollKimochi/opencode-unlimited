@@ -165,7 +165,7 @@ class GuardGateTests(unittest.TestCase):
         self.assertEqual(after["free_wall_hops"], 0)
         self.assertIn("switched to Tor", self.log_file.read_text(encoding="utf-8"))
 
-    def test_the_warp_latch_still_pauses_when_tor_is_not_available(self) -> None:
+    def test_the_warp_latch_takes_a_short_breather_when_tor_is_not_available(self) -> None:
         import proxy_chain
 
         self.write_state(
@@ -181,8 +181,11 @@ class GuardGateTests(unittest.TestCase):
             self.assertTrue(zen_guard._note_wall(state, self.now))
 
         after = self.read_state()
-        self.assertEqual(after["backoff_until"], zen_guard._next_utc_midnight(self.now))
-        self.assertIn("Pausing rotation until", self.log_file.read_text(encoding="utf-8"))
+        self.assertEqual(
+            after["backoff_until"], self.now + zen_guard.FREE_WALL_BREATHER
+        )
+        self.assertEqual(after["free_wall_hops"], 0)
+        self.assertIn("Holding rotation for", self.log_file.read_text(encoding="utf-8"))
 
     def test_a_wall_measured_after_a_confirmed_hop_is_counted(self) -> None:
         self.write_state(last_ok_hop=self.now - 60, last_free_wall=self.now - 30)

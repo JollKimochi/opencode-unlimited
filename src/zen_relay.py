@@ -22,6 +22,7 @@ from ouc_common import (
     LANE_DIR,
     RELAY_BASE_URL,
     RELAY_PORT,
+    SERVICE_PROXY_PORT,
     append_log,
     ensure_dirs,
 )
@@ -31,6 +32,10 @@ UPSTREAM_HOST = "opencode.ai"
 UPSTREAM_PORT = 443
 UPSTREAM_PREFIX = "/inference/openai/v1"
 RELAY_LOG_FILE = LANE_DIR / "relay.log"
+# The client's provider entry as it looked before the relay touched it. Without
+# this, turning the lane off leaves a baseURL pointing at a port that is no
+# longer listening and the client cannot reach any model at all.
+CLIENT_SNAPSHOT_FILE = LANE_DIR / "client_patch.json"
 # Written when the inference host answers with the free allowance instead of a
 # completion. The guard watches this file because the relay sees the status and
 # the body, while the tunnel it replaces never could.
@@ -38,6 +43,10 @@ WALL_FILE = LANE_DIR / "relay_wall.json"
 
 CONNECT_TIMEOUT = 20.0
 READ_TIMEOUT = 180.0
+# One retry covers the gap between a WARP reconnect returning and its new
+# address being usable. More than that just makes a real outage feel slower.
+CONNECT_ATTEMPTS = 2
+CONNECT_PAUSE = 0.8
 MAX_BODY = 32 * 1024 * 1024
 # Enough of the body to hold the error object, small enough that a normal
 # completion is never held in memory just to be scanned.
@@ -124,6 +133,25 @@ def _tls_socket() -> ssl.SSLSocket:
     tls = ctx.wrap_socket(raw, server_hostname=UPSTREAM_HOST)
     tls.settimeout(READ_TIMEOUT)
     return tls
+
+
+def _connect_with_retry() -> ssl.SSLSocket:
+    """Dial the inference host, giving a just-reconnected tunnel a second look.
+
+    The lane reconnects WARP and then publishes its new address a beat later, so
+    the first dial after a rotation can fail on a route that is already working.
+    A client that sees that failure reports "endpoint unavailable" and backs
+    off for minutes; a short retry here costs one second instead.
+    """
+    last: Exception | None = None
+    for attempt in range(CONNECT_ATTEMPTS):
+        try:
+            return _tls_socket()
+        except Exception as exc:
+            last = exc
+            if attempt + 1 < CONNECT_ATTEMPTS:
+                time.sleep(CONNECT_PAUSE)
+    raise last if last is not None else OSError("no upstream connection")
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -248,7 +276,7 @@ class _Handler(BaseHTTPRequestHandler):
             conn = http.client.HTTPConnection(
                 UPSTREAM_HOST, UPSTREAM_PORT, timeout=READ_TIMEOUT
             )
-            conn.sock = _tls_socket()
+            conn.sock = _connect_with_retry()
             conn.request(
                 method,
                 target,
@@ -338,6 +366,61 @@ def relay_url(port: int = RELAY_PORT) -> str:
     return f"http://127.0.0.1:{port}/v1"
 
 
+def _load_client_config() -> tuple[dict | None, str]:
+    """Read the client config, or return None and why it could not be used."""
+    try:
+        cfg = json.loads(CLIENT_CONFIG_FILE.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}, ""
+    except OSError as exc:
+        return None, f"client config could not be read: {exc}"
+    except ValueError as exc:
+        return None, f"client config is not valid JSON: {exc}"
+    if not isinstance(cfg, dict):
+        return None, "client config is not a JSON object"
+    return cfg, ""
+
+
+def _write_client_config(cfg: dict) -> str:
+    """Write the client config as plain UTF-8, keeping unrelated keys as they are."""
+    try:
+        CLIENT_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CLIENT_CONFIG_FILE.write_text(
+            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+    except OSError as exc:
+        return f"client config could not be written: {exc}"
+    return ""
+
+
+def _save_client_snapshot(cfg: dict) -> None:
+    """Remember the provider entry as it was before the first wire.
+
+    Only the first run writes it: later wires would otherwise record the relay
+    address itself and restore the client to a dead port.
+    """
+    if CLIENT_SNAPSHOT_FILE.is_file():
+        return
+    providers = cfg.get("provider")
+    if not isinstance(providers, dict):
+        providers = {}
+    entry = providers.get("opencode")
+    payload = {
+        "had_provider": "provider" in cfg,
+        "had_entry": isinstance(entry, dict),
+        "entry": entry if isinstance(entry, dict) else None,
+    }
+    try:
+        CLIENT_SNAPSHOT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CLIENT_SNAPSHOT_FILE.write_text(
+            json.dumps(payload, indent=2), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
 def wire_client(base_url: str = RELAY_BASE_URL) -> str:
     """Point the client's provider entry at this relay.
 
@@ -346,16 +429,10 @@ def wire_client(base_url: str = RELAY_BASE_URL) -> str:
     config edit. The file is read with ``utf-8-sig`` and written as plain UTF-8:
     a byte-order mark makes the client reject the whole config.
     """
-    try:
-        cfg = json.loads(CLIENT_CONFIG_FILE.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        cfg = {}
-    except OSError as exc:
-        return f"client config could not be read: {exc}"
-    except ValueError as exc:
-        return f"client config is not valid JSON: {exc}"
-    if not isinstance(cfg, dict):
-        return "client config is not a JSON object"
+    cfg, err = _load_client_config()
+    if cfg is None:
+        return err
+    _save_client_snapshot(cfg)
 
     providers = cfg.get("provider")
     if not isinstance(providers, dict):
@@ -375,16 +452,100 @@ def wire_client(base_url: str = RELAY_BASE_URL) -> str:
     providers["opencode"] = entry
     cfg["provider"] = providers
 
-    try:
-        CLIENT_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        CLIENT_CONFIG_FILE.write_text(
-            json.dumps(cfg, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-    except OSError as exc:
-        return f"client config could not be written: {exc}"
+    err = _write_client_config(cfg)
+    if err:
+        return err
     return f"opencode provider -> {base_url}"
+
+
+def unwire_client() -> str:
+    """Put the client's provider entry back the way the relay found it.
+
+    Called when the lane is switched off, when the app exits and when it starts
+    with the lane already off, so the client keeps working against whatever
+    provider it had before. A config that never saw a wire is left alone.
+    """
+    cfg, err = _load_client_config()
+    if cfg is None:
+        return err
+    providers = cfg.get("provider")
+    if not isinstance(providers, dict):
+        return "client config was never wired"
+
+    entry = providers.get("opencode")
+    changed = False
+    snapshot: dict = {}
+    if CLIENT_SNAPSHOT_FILE.is_file():
+        try:
+            raw = json.loads(CLIENT_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                snapshot = raw
+        except (OSError, ValueError):
+            snapshot = {}
+
+    if "entry" in snapshot:
+        original = snapshot.get("entry")
+        if snapshot.get("had_entry") and isinstance(original, dict):
+            if providers.get("opencode") != original:
+                providers["opencode"] = original
+                changed = True
+        elif isinstance(entry, dict) and entry:
+            providers.pop("opencode", None)
+            changed = True
+    elif isinstance(entry, dict) and entry:
+        # No snapshot: drop only what a wire would have added, and only when it
+        # still points at loopback, so a hand-edited provider survives.
+        options = entry.get("options")
+        if isinstance(options, dict):
+            base = str(options.get("baseURL", ""))
+            if "127.0.0.1" in base or "localhost" in base:
+                options.pop("baseURL", None)
+                if options.get("apiKey") == "public":
+                    options.pop("apiKey", None)
+                if options:
+                    entry["options"] = options
+                else:
+                    entry.pop("options", None)
+                changed = True
+            if not entry:
+                providers.pop("opencode", None)
+
+    # Older builds wrote the lane address under whatever provider key the user
+    # had, so any remaining loopback baseURL on one of our own ports is ours to
+    # remove: nothing else in the client listens there.
+    ours = (f"127.0.0.1:{RELAY_PORT}", f"127.0.0.1:{SERVICE_PROXY_PORT}",
+            f"localhost:{RELAY_PORT}", f"localhost:{SERVICE_PROXY_PORT}")
+    for key, other in list(providers.items()):
+        if not isinstance(other, dict):
+            continue
+        opts = other.get("options")
+        if not isinstance(opts, dict):
+            continue
+        base = str(opts.get("baseURL", ""))
+        if any(addr in base for addr in ours):
+            opts.pop("baseURL", None)
+            if opts.get("apiKey") == "public":
+                opts.pop("apiKey", None)
+            if opts:
+                other["options"] = opts
+            else:
+                other.pop("options", None)
+            if not other:
+                providers.pop(key, None)
+            changed = True
+
+    if not providers and not snapshot.get("had_provider"):
+        cfg.pop("provider", None)
+
+    if changed:
+        err = _write_client_config(cfg)
+        if err:
+            return err
+    try:
+        CLIENT_SNAPSHOT_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return "opencode provider restored" if changed else "client config was never wired"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -393,6 +554,9 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if "--wire" in args:
         print(wire_client())
+        return 0
+    if "--unwire" in args:
+        print(unwire_client())
         return 0
     ensure_dirs()
     server, bound = start_relay_server(RELAY_PORT)

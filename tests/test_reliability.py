@@ -194,6 +194,38 @@ class EdgeFailoverTests(unittest.TestCase):
 
         self.assertEqual(fresh, "")
 
+    def test_tun_route_reaches_the_edge_without_binding_an_address(self) -> None:
+        # Binding a tunnel address WARP has just replaced is what raised
+        # WinError 10049 on every edge and stalled requests for the whole
+        # repair window. Under TUN the route already owns the source address.
+        state = zen_proxy._WarpState(["edge-a"], "edge-a")
+        calls: list[str] = []
+        fresh = object()
+
+        def fake_open(edge, port, local_v6="", timeout=0.0):
+            calls.append(local_v6)
+            return fresh
+
+        with mock.patch.object(
+            zen_proxy, "get_warp_local_v6", return_value="2001:db8::1"
+        ), mock.patch.object(zen_proxy, "_open_pinned_v6", side_effect=fake_open):
+            sock, edge = zen_proxy._open_pinned_any(
+                "opencode.ai", 443, state, bind_local=False
+            )
+
+        self.assertIs(sock, fresh)
+        self.assertEqual(edge, "edge-a")
+        self.assertEqual(calls, [""])
+
+    def test_pinned_open_skips_the_bind_when_no_address_is_given(self) -> None:
+        sock = mock.Mock()
+
+        with mock.patch.object(zen_proxy.socket, "socket", return_value=sock):
+            zen_proxy._open_pinned_v6("2606:4700::1", 443, "")
+
+        sock.bind.assert_not_called()
+        sock.connect.assert_called_once_with(("2606:4700::1", 443))
+
     def test_primary_edge_is_first_and_failed_edge_is_skipped(self) -> None:
         state = zen_proxy._WarpState(["edge-a", "edge-b", "edge-c"], "edge-a")
         self.assertEqual(state.edges_to_try()[0], "edge-a")
@@ -887,7 +919,7 @@ class FreeWallTests(unittest.TestCase):
         )
         self.assertEqual(reset, datetime(2026, 11, 18, 0, 0, tzinfo=timezone.utc))
 
-    def test_two_fresh_addresses_that_hit_the_free_wall_pause_until_reset(self) -> None:
+    def test_two_fresh_addresses_that_hit_the_free_wall_hold_rotation_briefly(self) -> None:
         now = int(datetime(2026, 11, 17, 12, 0, tzinfo=timezone.utc).timestamp())
         state = zen_guard._default_state()
         state["last_ok_hop"] = now - 30
@@ -905,10 +937,12 @@ class FreeWallTests(unittest.TestCase):
             state["last_free_wall"] = now + 105
             self.assertTrue(zen_guard._note_wall(state, now + 110))
 
+        # Tor was unavailable, so the latch resets and waits a bounded breather
+        # instead of parking the lane until the allowance resets at midnight.
+        self.assertEqual(state["free_wall_hops"], 0)
         self.assertEqual(
-            state["free_wall_until"], zen_guard._next_utc_midnight(now + 110)
+            state["backoff_until"], now + 110 + zen_guard.FREE_WALL_BREATHER
         )
-        self.assertEqual(state["backoff_until"], state["free_wall_until"])
 
 
 class CustomProxyFailoverTests(unittest.TestCase):

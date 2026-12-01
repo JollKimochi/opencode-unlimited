@@ -54,6 +54,11 @@ STALE_ADDRESS_POLL = 0.25
 # a wedged rotation cannot pin a request open forever.
 ROTATION_HOLD_SECONDS = 30.0
 ROTATION_POLL_SECONDS = 0.4
+# A WARP reconnect leaves the route down for a moment after the command
+# returns. One failed dial in that window is not an outage, so the relay gets a
+# short budget to retry before it answers the client with a 502.
+RETRY_BUDGET_SECONDS = 12.0
+RETRY_POLL_SECONDS = 0.5
 # The keeper pause file is created before a rotation and deleted after it. A
 # guard killed mid-rotation leaves it behind until its own lease runs out, which
 # can be minutes, so only a freshly written pause is trusted as "rotating now".
@@ -593,12 +598,23 @@ def _relay(
         pass
 
 
-def _open_pinned_v6(dest_ip: str, port: int, local_v6: str, timeout: float = 12.0) -> socket.socket:
-    """Open an IPv6 TCP socket explicitly bound to the WARP tunnel IPv6 address."""
+def _open_pinned_v6(
+    dest_ip: str,
+    port: int,
+    local_v6: str = "",
+    timeout: float = 12.0,
+) -> socket.socket:
+    """Open an IPv6 TCP socket to an edge, optionally pinned to a local address.
+
+    Under TUN the route already decides the source address, so binding is only
+    for a scope that needs a hard pin. Binding a tunnel address WARP has just
+    replaced fails with 10049 on every edge and looks like a dead route.
+    """
     sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     try:
-        sock.bind((local_v6, 0))
+        if local_v6:
+            sock.bind((local_v6, 0))
         sock.connect((dest_ip, port))
         sock.settimeout(None)
         return sock
@@ -635,15 +651,17 @@ def _open_pinned_any(
     label: str,
     port: int,
     warp_state: _WarpState,
+    bind_local: bool = True,
 ) -> tuple[socket.socket, str]:
     """Try the current pinned address, then a few alternatives, before declaring the route dead.
 
     A WARP reconnect replaces the local IPv6 address. Binding the old one fails
     on every edge, so refresh the cached address once instead of reporting the
-    whole route as dead.
+    whole route as dead. When the scope routes the traffic itself there is
+    nothing to bind, and the same walk over the edge pool still pins the edge.
     """
     local_v6, _ = warp_state.get(wait_if_rotating=True)
-    if not local_v6:
+    if bind_local and not local_v6:
         raise ConnectionRefusedError("WARP tunnel has no IPv6 address")
 
     last: Exception | None = None
@@ -655,13 +673,16 @@ def _open_pinned_any(
         for edge in warp_state.edges_to_try():
             try:
                 sock = _open_pinned_v6(
-                    edge, port, local_v6, timeout=EDGE_CONNECT_TIMEOUT
+                    edge,
+                    port,
+                    local_v6 if bind_local else "",
+                    timeout=EDGE_CONNECT_TIMEOUT,
                 )
                 warp_state.mark_edge_ok(edge)
                 return sock, edge
             except Exception as exc:
                 last = exc
-                if isinstance(exc, OSError) and _local_address_stale(exc):
+                if bind_local and isinstance(exc, OSError) and _local_address_stale(exc):
                     stale_local = True
                     break
                 warp_state.mark_edge_failed(edge)
@@ -711,8 +732,19 @@ def _open_warp_direct(
         except Exception:
             pass
 
-    # 2. TUN mode or fallback: bind explicitly to the WARP adapter's IPv6
+    # 2. TUN mode: the route itself carries the traffic, so reach the pinned
+    #    edge without binding a local address. Binding a tunnel address that
+    #    WARP has just replaced fails with 10049 on every edge and stalls the
+    #    request for the whole repair window.
     if is_opencode_host:
+        if scope != "isolated":
+            try:
+                sock, _ = _open_pinned_any(clean_host, port, warp_state, bind_local=False)
+                return sock
+            except Exception as exc:
+                _record_event("edge_fail", f"unbound route failed: {exc}", clean_host)
+
+        # A scope that needs a hard pin still gets one, on a freshly read address.
         try:
             sock, _ = _open_pinned_any(clean_host, port, warp_state)
             return sock
@@ -945,8 +977,10 @@ def _connect_upstream(
     hard connection failure into a short delay the client never sees.
     """
     deadline = time.monotonic() + ROTATION_HOLD_SECONDS
+    repair_deadline = time.monotonic() + RETRY_BUDGET_SECONDS
     repaired = False
     held = False
+    attempts = 0
 
     def hold() -> None:
         """Keep the request waiting while the tunnel is being replaced."""
@@ -956,6 +990,7 @@ def _connect_upstream(
             _record_event("hold", "waiting for the tunnel rotation to finish", host)
 
     while True:
+        attempts += 1
         try:
             sock = _open_upstream(host, port, warp_state)
         except Exception as exc:
@@ -968,6 +1003,14 @@ def _connect_upstream(
                 if _repair_warp_tunnel(warp_state):
                     hold()
                     continue
+            # WARP publishes its new tunnel address a moment after the
+            # reconnect returns, so a single failed dial here is usually a
+            # route that is about to work. Retry inside the budget instead of
+            # handing the client a 502 it will show as an outage.
+            if repaired and time.monotonic() < repair_deadline:
+                hold()
+                time.sleep(RETRY_POLL_SECONDS)
+                continue
             _record_event("connect_fail", f"{type(exc).__name__}: {exc}", host)
             raise
         if _rotation_in_progress() and time.monotonic() < deadline:
