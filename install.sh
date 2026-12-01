@@ -17,8 +17,8 @@ REPO="https://gitlab.com/Shadowy_Sphinx/opencode-unlimited"
 RAW="https://gitlab.com/Shadowy_Sphinx/opencode-unlimited/-/raw/main"
 
 say(){ echo -e "  $*"; }
-ok(){ echo -e "  \e[32mâœ“\e[0m $*"; }
-bad(){ echo -e "  \e[31mâœ—\e[0m $*"; }
+ok(){ echo -e "  \e[32m[ok]\e[0m $*"; }
+bad(){ echo -e "  \e[31m[!!]\e[0m $*"; }
 die(){ bad "$*"; exit 1; }
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd)"
@@ -40,8 +40,8 @@ systemd-run --user --scope true >/dev/null 2>&1 || die "user systemd not running
 [ -e /dev/net/tun ] || die "/dev/net/tun missing - enable TUN in your VM/WSL settings first"
 
 # ---------------------------------------------------------------- sudo
-# order: cached (sudo -n) â†’ password prompt from your terminal (curl | bash
-# has no usable stdin - rustup and homebrew solve it the same way) â†’
+# order: cached (sudo -n) -> password prompt from your terminal (curl | bash
+# has no usable stdin - rustup and homebrew solve it the same way) ->
 # stdin fallback for people who download the script first.
 if ! sudo -n true 2>/dev/null; then
   if bash -c 'sudo -v </dev/tty' 2>/dev/null; then
@@ -318,7 +318,7 @@ fi
 [ -n "$OC_REAL" ] || die "OpenCode CLI was not found - install it from https://opencode.ai/install"
 printf '#!/usr/bin/env bash\nexport OUC_DEST="%s"\nexport OUC_REAL_BIN="%s"\nexec bash "%s/scripts/zen-lane.sh" "$@"\n' "$DEST" "$OC_REAL" "$DEST" > "$SHIM"
 chmod +x "$SHIM"
-ok "opencode entry â†’ local proxy lane (WARP egress per launch)"
+ok "opencode entry -> local proxy lane (WARP egress per launch)"
 
 # ---------------------------------------------------------------- verify end to end (the installer doesn't lie)
 say "verifying the lane end to end (this hits opencode once)..."
@@ -354,5 +354,5 @@ ok "DONE. close & reopen your terminal, then run:  opencode"
 say "first launch: opencode sets up its device identity - if it asks you to log in, complete it once (free)"
 echo ""
 say "wall hits while you work? zen-guard rotates automatically - re-send your message if the automatic resume did not fire."
-say "health check any time:  ${BRAND}-doctor   Â·   fresh identity now:  ${BRAND}-hop"
+say "health check any time:  ${BRAND}-doctor  -  fresh identity now:  ${BRAND}-hop"
 echo ""
