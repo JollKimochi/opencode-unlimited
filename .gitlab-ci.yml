@@ -1,0 +1,14 @@
+﻿# Syntax gate only. The unit suite drives Windows-only pieces (scheduled tasks,
+# winreg, the WARP client), so it runs locally on Windows rather than on the
+# shared Linux runners.
+stages: [check]
+
+syntax:
+  stage: check
+  image: python:3.11-slim
+  script:
+    - python -m compileall -q src relay
+    - bash -n install.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
