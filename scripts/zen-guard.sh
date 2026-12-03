@@ -168,11 +168,13 @@ hop_once(){
   if [ "$MODE" = "warp" ]; then
     w mode warp
   else
+    w tunnel protocol set MASQUE
     w mode proxy
     w proxy port 40000
   fi
   w connect
 
+  SAME=0
   for i in $(seq 1 10); do
     sleep 2
     v=$(cur_v6)
@@ -183,10 +185,40 @@ hop_once(){
           echo "$v"
           return
         fi
+        SAME=1
         ;;
     esac
     v=""
   done
+
+  # rotate-keys is sticky on some edges: the same /64 comes back no matter how
+  # often the session is renewed. A fresh registration changes the device and
+  # with it the block. Only the first try of a wall cycle may do this, so a
+  # wall cannot burn four registrations.
+  if [ "$SAME" = "1" ] && [ "${2:-0}" = "1" ] && w registration new; then
+    if [ "$MODE" = "warp" ]; then
+      w mode warp
+    else
+      w tunnel protocol set MASQUE
+      w mode proxy
+      w proxy port 40000
+    fi
+    w connect
+    for i in $(seq 1 8); do
+      sleep 2
+      v=$(cur_v6)
+      case "$v" in
+        *:*)
+          if [ -z "$old" ] || [ "$(m64 "$v")" != "$(m64 "$old")" ]; then
+            keeper_resume
+            echo "$v"
+            return
+          fi
+          ;;
+      esac
+      v=""
+    done
+  fi
 
   keeper_resume
   echo ""
@@ -238,7 +270,8 @@ while true; do
     TRY=0
     while [ "$TRY" -lt "$MAX_HOP_TRIES" ]; do
       TRY=$((TRY + 1))
-      V=$(hop_once "$OLD")
+      ALLOW_REG=0; [ "$TRY" -eq 1 ] && ALLOW_REG=1
+      V=$(hop_once "$OLD" "$ALLOW_REG")
       if [ -z "$V" ]; then glog "try $TRY: rotation produced no fresh /64"; continue; fi
       if is_burnt "$V"; then glog "try $TRY: cloudflare returned a blacklisted /64 ($V) - again"; continue; fi
       NEW="$V"; break
