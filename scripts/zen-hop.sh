@@ -82,6 +82,8 @@ if [ "$MODE" = "warp" ]; then
 else
   w mode proxy
   w proxy port 40000
+  # WarpProxy listens as an HTTP/SOCKS forward proxy; MASQUE only.
+  w tunnel protocol set MASQUE
 fi
 w connect
 

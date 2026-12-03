@@ -43,6 +43,19 @@ proxy_ready(){
   (exec 3<>/dev/tcp/127.0.0.1/40000) 2>/dev/null
 }
 
+# Set mode AND protocol together. WarpProxy only supports MASQUE; a stored
+# WireGuard override makes every proxy connect fail with InvalidKey.
+apply_mode(){
+  if [ "$MODE" = "warp" ]; then
+    w tunnel protocol set WireGuard
+    w mode warp
+  else
+    w mode proxy
+    w proxy port 40000
+    w tunnel protocol set MASQUE
+  fi
+}
+
 ensure_connected(){
   # 1. Already connected in the right shape: do not touch anything.
   #    A stale "Connected" with no port 40000 listener is mode drift, not health.
@@ -65,12 +78,7 @@ ensure_connected(){
   fi
 
   # 3. Disconnected: ensure the selected mode and connect
-  if [ "$MODE" = "warp" ]; then
-    w mode warp
-  else
-    w mode proxy
-    w proxy port 40000
-  fi
+  apply_mode
   w connect
 
   for i in $(seq 1 8); do
@@ -89,16 +97,8 @@ ensure_connected(){
   LAST_REPAIR=$NOW
 
   STATUS="$(wo status 2>/dev/null)"
-  if echo "$STATUS" | grep -qiE "mitm|happy_eyeball|unable"; then
-    w tunnel protocol set WireGuard
-  fi
   w tunnel rotate-keys
-  if [ "$MODE" = "warp" ]; then
-    w mode warp
-  else
-    w mode proxy
-    w proxy port 40000
-  fi
+  apply_mode
   w connect
 
   for i in $(seq 1 6); do
@@ -112,12 +112,7 @@ ensure_connected(){
   STATUS="$(wo status 2>/dev/null)"
   if echo "$STATUS" | grep -qiE "registration missing|not registered"; then
     w registration new || return 1
-    if [ "$MODE" = "warp" ]; then
-      w mode warp
-    else
-      w mode proxy
-      w proxy port 40000
-    fi
+    apply_mode
     w connect
     sleep 4
     if wo status | head -1 | grep -q Connected; then

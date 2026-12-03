@@ -209,6 +209,21 @@ Debian, Ubuntu, Fedora, Arch, openSUSE, NixOS. State and workers go to
 `${XDG_DATA_HOME:-$HOME/.local/share}/opencode-unlimited`, the `opencode` shim to
 `${XDG_BIN_HOME:-$HOME/.local/bin}`.
 
+### Arch Linux
+
+```bash
+sudo pacman -S --needed git base-devel
+git clone https://github.com/JollKimochi/opencode-unlimited.git
+cd opencode-unlimited
+bash install.sh
+```
+
+`install.sh` pulls `cloudflare-warp-bin` from the AUR through `yay` or `paru`;
+install one of them first if neither is present. The proxy lane only speaks
+MASQUE — `warp-keeper.sh` and `zen-hop.sh` set the protocol on every connect,
+because a stored WireGuard override makes `WarpProxy` fail with
+`InvalidKey("Proxy mode only supports MASQUE")`.
+
 The lane starts the same Python proxy on an ephemeral loopback port and hands it
 to the launched process only. Pointing `HTTPS_PROXY` at WARP's SOCKS listener
 does not work; Bun ignores `socks5://` proxy variables, which is why the HTTP
