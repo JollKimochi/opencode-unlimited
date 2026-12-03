@@ -212,9 +212,15 @@ while true; do
   PREV_OFF="$OFF"
   NEWBYTES=$((SIZE - OFF))
   WALL=0
+  WALL_SID=""
   if [ "$NEWBYTES" -gt 0 ] && [ "$NEWBYTES" -lt 50000000 ]; then
     if tail -c +"$((OFF + 1))" "$LOGF" 2>/dev/null | grep -E -aqi "QuotaExceeded|quota_exceeded|Free usage limit|usage limit reached|Rate limit|rate_limit|too many requests|status=429|\"status\":429|credits exhausted|free-tier usage"; then
       WALL=1
+      # The wall line carries the session that stalled. --continue resumes the
+      # newest session in the guard's cwd ($HOME), which is usually not it.
+      WALL_SID=$(tail -c +"$((OFF + 1))" "$LOGF" 2>/dev/null \
+        | grep -E -ai "QuotaExceeded|quota_exceeded|Free usage limit|usage limit reached|Rate limit|rate_limit|too many requests|status=429|\"status\":429|credits exhausted|free-tier usage" \
+        | grep -oE 'sessionID=ses_[A-Za-z0-9]+' | tail -1 | cut -d= -f2)
     fi
   fi
   state_set offset "$SIZE"
@@ -262,8 +268,13 @@ for db in [Path.home() / '.config' / 'ai.opencode.desktop' / 'drafts.sqlite', Pa
 " 2>/dev/null || true
       sleep 2
       if command -v opencode >/dev/null 2>&1; then
-        nohup opencode run --continue "continue" >/dev/null 2>&1 &
-        glog "[auto-resume] sent 'continue' to active session"
+        if [ -n "$WALL_SID" ]; then
+          nohup opencode run --session "$WALL_SID" "continue" >/dev/null 2>&1 &
+          glog "[auto-resume] sent 'continue' to $WALL_SID"
+        else
+          nohup opencode run --continue "continue" >/dev/null 2>&1 &
+          glog "[auto-resume] sent 'continue' to last session"
+        fi
       fi
     else
       # Keep the wall pending so the next tick retries instead of losing it.
