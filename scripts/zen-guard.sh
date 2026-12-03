@@ -121,6 +121,23 @@ sys.exit(0 if any(x and m64(x)==m for x in d.get("blacklist",[])) else 1)
 PY
 }
 
+# The free tier is counted per UTC day, so a /64 burned yesterday is eligible
+# again today. Without this reset the blacklist only grows until every block
+# WARP can hand out is listed and each hop fails on the same exhausted pool.
+blacklist_roll_day(){
+  python3 - "$STATE" <<'PY' 2>/dev/null
+import json,sys,time
+p=sys.argv[1]
+day=time.strftime("%Y-%m-%d",time.gmtime())
+try: d=json.load(open(p))
+except: sys.exit(0)
+if d.get("blacklist_day")==day: sys.exit(0)
+d["blacklist"]=[]
+d["blacklist_day"]=day
+json.dump(d,open(p,"w"))
+PY
+}
+
 keeper_pause(){
   touch "$PAUSE_FILE" 2>/dev/null || true
   svc stop "$KEEPER" || glog "keeper stop not permitted; pause file holds the next tick"
@@ -181,6 +198,8 @@ if [ ! -f "$STATE" ]; then
   printf '{"blacklist":[],"offset":%s,"last_hop":0,"hops":0,"current":""}' "$OFF" > "$STATE"
 fi
 
+blacklist_roll_day
+
 glog "zen-guard up (cooldown ${COOLDOWN}s, blacklist cap ${BLACKLIST_MAX})"
 
 while true; do
@@ -207,6 +226,7 @@ while true; do
   if [ "$WALL" = 1 ] && [ "$AGE" -ge "$COOLDOWN" ]; then
     OLD=$(cur_v6)
     glog "wall detected - rotating (was: ${OLD:-?})"
+    blacklist_roll_day
     blacklist_add "$OLD"
     NEW=""
     TRY=0
